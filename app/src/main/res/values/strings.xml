@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">折叠屏自动旋转</string>
+    <string name="app_description">根据折叠屏状态自动控制屏幕旋转</string>
+    <string name="service_notification_title">折叠屏自动旋转</string>
+    <string name="service_notification_text">正在监控折叠屏状态</string>
+    <string name="permission_required">需要修改系统设置权限</string>
+    <string name="permission_granted">权限已授予</string>
+    <string name="permission_denied">权限被拒绝</string>
+    <string name="foldable_device">折叠屏设备</string>
+    <string name="non_foldable_device">非折叠屏设备</string>
+    <string name="auto_rotation_enabled">自动旋转已启用</string>
+    <string name="auto_rotation_disabled">自动旋转已禁用</string>
+    <string name="monitor_service_enabled">监控服务已启用</string>
+    <string name="monitor_service_disabled">监控服务已禁用</string>
+</resources>
