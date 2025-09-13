@@ -10,12 +10,20 @@ import androidx.lifecycle.viewModelScope
 import com.sudowind.foldautorotator.data.AppPreferences
 import com.sudowind.foldautorotator.service.FoldMonitorService
 import com.sudowind.foldautorotator.service.ServiceKeepAliveWorker
+import com.sudowind.foldautorotator.service.TestService
+import com.sudowind.foldautorotator.service.SimpleNotificationService
+import com.sudowind.foldautorotator.service.NotificationTestService
+import com.sudowind.foldautorotator.service.AutoStartAccessibilityService
 import com.sudowind.foldautorotator.utils.RotationUtils
+import com.sudowind.foldautorotator.utils.DebugUtils
+import com.sudowind.foldautorotator.utils.NotificationDiagnostics
+import com.sudowind.foldautorotator.ui.MainUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
 
 class MainViewModel(
     private val appPreferences: AppPreferences,
@@ -31,26 +39,44 @@ class MainViewModel(
     }
     
     private fun loadSettings() {
-        // 启动协程来监听服务状态
         viewModelScope.launch {
-            appPreferences.isServiceEnabled.collectLatest { isServiceEnabled ->
-                _uiState.value = _uiState.value.copy(
-                    isServiceEnabled = isServiceEnabled
+            combine(
+                appPreferences.isServiceEnabled,
+                appPreferences.isAutoRotationEnabled,
+                appPreferences.isDebugModeEnabled
+            ) { serviceEnabled, autoRotationEnabled, debugModeEnabled ->
+                val hasWriteSettingsPermission = Settings.System.canWrite(activity)
+                val hasForegroundServicePermission = activity.checkSelfPermission(
+                    android.Manifest.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val hasSensorPermission = activity.checkSelfPermission(
+                    android.Manifest.permission.HIGH_SAMPLING_RATE_SENSORS
+                ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                val isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations()
+                val isFoldableDevice = rotationUtils.isFoldableDevice()
+                val isAccessibilityServiceEnabled = AutoStartAccessibilityService.isAccessibilityServiceEnabled(activity)
+                val currentRotation = try {
+                    Settings.System.getInt(activity.contentResolver, Settings.System.ACCELEROMETER_ROTATION)
+                } catch (e: Exception) {
+                    0
+                }
+
+                MainUiState(
+                    isServiceEnabled = serviceEnabled,
+                    isAutoRotationEnabled = autoRotationEnabled,
+                    isDebugModeEnabled = debugModeEnabled,
+                    hasWriteSettingsPermission = hasWriteSettingsPermission,
+                    isFoldableDevice = isFoldableDevice,
+                    currentRotation = currentRotation,
+                    hasForegroundServicePermission = hasForegroundServicePermission,
+                    hasSensorPermission = hasSensorPermission,
+                    isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+                    isAccessibilityServiceEnabled = isAccessibilityServiceEnabled
                 )
+            }.collect { uiState ->
+                _uiState.value = uiState
             }
         }
-        
-        // 启动协程来监听自动旋转状态
-        viewModelScope.launch {
-            appPreferences.isAutoRotationEnabled.collectLatest { isAutoRotationEnabled ->
-                _uiState.value = _uiState.value.copy(
-                    isAutoRotationEnabled = isAutoRotationEnabled
-                )
-            }
-        }
-        
-        // 检查权限
-        checkPermissions()
     }
     
     private fun checkPermissions() {
@@ -120,7 +146,8 @@ class MainViewModel(
     }
     
     fun refreshPermissions() {
-        checkPermissions()
+        // 权限检查现在在loadSettings()中自动处理
+        // 这里可以添加额外的权限刷新逻辑
     }
     
     /**
@@ -148,15 +175,117 @@ class MainViewModel(
             android.util.Log.e("MainViewModel", "请求忽略电池优化失败: ${e.message}")
         }
     }
-}
+    
+    /**
+     * 运行调试检查
+     */
+    fun runDebugCheck(): String {
+        return DebugUtils.checkAllPermissionsAndStatus(activity)
+    }
+    
+    /**
+     * 测试传感器
+     */
+    fun testSensor(onResult: (String) -> Unit) {
+        DebugUtils.testSensorListener(activity, onResult)
+    }
 
-data class MainUiState(
-    val isServiceEnabled: Boolean = false,
-    val isAutoRotationEnabled: Boolean = false,
-    val hasWriteSettingsPermission: Boolean = false,
-    val isFoldableDevice: Boolean = false,
-    val currentRotation: Int = 0,
-    val hasForegroundServicePermission: Boolean = false,
-    val hasSensorPermission: Boolean = false,
-    val isIgnoringBatteryOptimizations: Boolean = false
-) 
+    fun toggleDebugMode() {
+        val newState = !_uiState.value.isDebugModeEnabled
+        viewModelScope.launch {
+            appPreferences.setDebugModeEnabled(newState)
+        }
+    }
+    
+    /**
+     * 强制启动服务（用于调试）
+     */
+    fun forceStartServices() {
+        viewModelScope.launch {
+            try {
+                android.util.Log.d("MainViewModel", "强制启动服务")
+                FoldMonitorService.startService(activity)
+                ServiceKeepAliveWorker.startPeriodicWork(activity)
+                android.util.Log.d("MainViewModel", "服务启动完成")
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "强制启动服务失败: ${e.message}")
+            }
+        }
+    }
+    
+    /**
+     * 启动测试服务（用于调试前台服务功能）
+     */
+    fun startTestService() {
+        viewModelScope.launch {
+            try {
+                android.util.Log.d("MainViewModel", "启动测试服务")
+                TestService.startService(activity)
+                android.util.Log.d("MainViewModel", "测试服务启动完成")
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "启动测试服务失败: ${e.message}")
+            }
+        }
+    }
+    
+    /**
+     * 诊断通知问题
+     */
+    fun diagnoseNotifications(): String {
+        return NotificationDiagnostics.diagnoseNotificationIssues(activity)
+    }
+    
+    /**
+     * 测试通知创建
+     */
+    fun testNotification(): String {
+        return NotificationDiagnostics.testCreateNotification(activity)
+    }
+    
+    /**
+     * 启动简单通知服务
+     */
+    fun startSimpleNotificationService() {
+        viewModelScope.launch {
+            try {
+                android.util.Log.d("MainViewModel", "启动简单通知服务")
+                SimpleNotificationService.startService(activity)
+                android.util.Log.d("MainViewModel", "简单通知服务启动完成")
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "启动简单通知服务失败: ${e.message}")
+            }
+        }
+    }
+    
+    /**
+     * 启动通知测试服务
+     */
+    fun startNotificationTestService() {
+        viewModelScope.launch {
+            try {
+                android.util.Log.d("MainViewModel", "启动通知测试服务")
+                NotificationTestService.startService(activity)
+                android.util.Log.d("MainViewModel", "通知测试服务启动完成")
+            } catch (e: Exception) {
+                android.util.Log.e("MainViewModel", "启动通知测试服务失败: ${e.message}")
+            }
+        }
+    }
+    
+    /**
+     * 打开无障碍设置页面
+     */
+    fun openAccessibilitySettings() {
+        AutoStartAccessibilityService.openAccessibilitySettings(activity)
+    }
+    
+    /**
+     * 检查无障碍服务状态
+     */
+    fun refreshAccessibilityServiceStatus() {
+        viewModelScope.launch {
+            val isAccessibilityServiceEnabled = AutoStartAccessibilityService.isAccessibilityServiceEnabled(activity)
+            _uiState.value = _uiState.value.copy(isAccessibilityServiceEnabled = isAccessibilityServiceEnabled)
+        }
+    }
+}

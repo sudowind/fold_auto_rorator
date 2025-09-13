@@ -1,6 +1,8 @@
 package com.sudowind.foldautorotator.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,46 +18,92 @@ fun MainScreen(
     onToggleAutoRotation: () -> Unit,
     onRequestPermission: () -> Unit,
     onRefreshPermissions: () -> Unit,
-    onRequestBatteryOptimization: () -> Unit
+    onRequestBatteryOptimization: () -> Unit,
+    onDebugCheck: () -> String,
+    onTestSensor: ((String) -> Unit) -> Unit,
+    onToggleDebugMode: () -> Unit,
+    onForceStartServices: () -> Unit,
+    onStartTestService: () -> Unit,
+    onDiagnoseNotifications: () -> String,
+    onTestNotification: () -> String,
+    onStartSimpleNotificationService: () -> Unit,
+    onStartNotificationTestService: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onRefreshAccessibilityServiceStatus: () -> Unit
 ) {
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 标题
-        Text(
-            text = "折叠屏自动旋转",
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center
-        )
+        item {
+            // 标题
+            Text(
+                text = "折叠屏自动旋转",
+                style = MaterialTheme.typography.headlineMedium,
+                textAlign = TextAlign.Center
+            )
+        }
         
-        // 设备状态卡片
-        DeviceStatusCard(uiState)
+        item {
+            // 设备状态卡片
+            DeviceStatusCard(uiState)
+        }
         
-        // 权限状态卡片
-        PermissionStatusCard(
-            hasWriteSettingsPermission = uiState.hasWriteSettingsPermission,
-            hasForegroundServicePermission = uiState.hasForegroundServicePermission,
-            hasSensorPermission = uiState.hasSensorPermission,
-            isIgnoringBatteryOptimizations = uiState.isIgnoringBatteryOptimizations,
-            onRequestPermission = onRequestPermission,
-            onRefresh = onRefreshPermissions,
-            onRequestBatteryOptimization = onRequestBatteryOptimization
-        )
+        item {
+            // 权限状态卡片
+            PermissionStatusCard(
+                hasWriteSettingsPermission = uiState.hasWriteSettingsPermission,
+                hasForegroundServicePermission = uiState.hasForegroundServicePermission,
+                hasSensorPermission = uiState.hasSensorPermission,
+                isIgnoringBatteryOptimizations = uiState.isIgnoringBatteryOptimizations,
+                onRequestPermission = onRequestPermission,
+                onRefresh = onRefreshPermissions,
+                onRequestBatteryOptimization = onRequestBatteryOptimization
+            )
+        }
         
-        // 功能开关卡片
-        FeatureToggleCard(
-            isServiceEnabled = uiState.isServiceEnabled,
-            isAutoRotationEnabled = uiState.isAutoRotationEnabled,
-            onToggleService = onToggleService,
-            onToggleAutoRotation = onToggleAutoRotation
-        )
+        item {
+            // 功能开关卡片
+            FeatureToggleCard(
+                isServiceEnabled = uiState.isServiceEnabled,
+                isAutoRotationEnabled = uiState.isAutoRotationEnabled,
+                isDebugModeEnabled = uiState.isDebugModeEnabled,
+                onToggleService = onToggleService,
+                onToggleAutoRotation = onToggleAutoRotation,
+                onToggleDebugMode = onToggleDebugMode
+            )
+        }
         
-        // 当前状态显示
-        CurrentStatusCard(uiState)
+        item {
+            // 当前状态显示
+            CurrentStatusCard(uiState)
+        }
+        
+        item {
+            // 无障碍服务卡片
+            AccessibilityServiceCard(
+                uiState = uiState,
+                onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                onRefreshAccessibilityServiceStatus = onRefreshAccessibilityServiceStatus
+            )
+        }
+        
+        item {
+            // 调试卡片
+            DebugCard(
+                onDebugCheck = onDebugCheck,
+                onTestSensor = onTestSensor,
+                onForceStartServices = onForceStartServices,
+                onStartTestService = onStartTestService,
+                onDiagnoseNotifications = onDiagnoseNotifications,
+                onTestNotification = onTestNotification,
+                onStartSimpleNotificationService = onStartSimpleNotificationService,
+                onStartNotificationTestService = onStartNotificationTestService
+            )
+        }
     }
 }
 
@@ -194,8 +242,10 @@ private fun PermissionStatusCard(
 private fun FeatureToggleCard(
     isServiceEnabled: Boolean,
     isAutoRotationEnabled: Boolean,
+    isDebugModeEnabled: Boolean,
     onToggleService: () -> Unit,
-    onToggleAutoRotation: () -> Unit
+    onToggleAutoRotation: () -> Unit,
+    onToggleDebugMode: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth()
@@ -250,6 +300,28 @@ private fun FeatureToggleCard(
                     onCheckedChange = { onToggleAutoRotation() }
                 )
             }
+
+            Divider()
+
+            // 调试模式开关
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("调试模式")
+                    Text(
+                        text = if (isDebugModeEnabled) "已启用" else "已禁用",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = isDebugModeEnabled,
+                    onCheckedChange = { onToggleDebugMode() }
+                )
+            }
         }
     }
 }
@@ -291,6 +363,181 @@ private fun CurrentStatusCard(uiState: MainUiState) {
                            MaterialTheme.colorScheme.primary 
                            else MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+} 
+
+@Composable
+private fun DebugCard(
+    onDebugCheck: () -> String,
+    onTestSensor: ((String) -> Unit) -> Unit,
+    onForceStartServices: () -> Unit,
+    onStartTestService: () -> Unit,
+    onDiagnoseNotifications: () -> String,
+    onTestNotification: () -> String,
+    onStartSimpleNotificationService: () -> Unit,
+    onStartNotificationTestService: () -> Unit
+) {
+    var debugInfo by remember { mutableStateOf("") }
+    var sensorTestResult by remember { mutableStateOf("") }
+    
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "调试工具",
+                style = MaterialTheme.typography.titleMedium
+            )
+            
+            Button(
+                onClick = {
+                    debugInfo = onDebugCheck()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("运行调试检查")
+            }
+            
+            if (debugInfo.isNotEmpty()) {
+                Text(
+                    text = debugInfo,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            
+            OutlinedButton(
+                onClick = {
+                    onTestSensor { result ->
+                        sensorTestResult = result
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("测试传感器")
+            }
+            
+            if (sensorTestResult.isNotEmpty()) {
+                Text(
+                    text = "传感器测试: $sensorTestResult",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            
+            OutlinedButton(
+                onClick = {
+                    onForceStartServices()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("强制启动服务")
+            }
+            
+            OutlinedButton(
+                onClick = {
+                    onStartTestService()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("启动测试服务")
+            }
+            
+            OutlinedButton(
+                onClick = {
+                    debugInfo = onDiagnoseNotifications()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("诊断通知问题")
+            }
+            
+            OutlinedButton(
+                onClick = {
+                    debugInfo = onTestNotification()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("测试通知创建")
+            }
+            
+            OutlinedButton(
+                onClick = {
+                    onStartSimpleNotificationService()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("启动简单通知服务")
+            }
+            
+            OutlinedButton(
+                onClick = {
+                    onStartNotificationTestService()
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("启动通知测试服务")
+            }
+        }
+    }
+}
+
+@Composable
+private fun AccessibilityServiceCard(
+    uiState: MainUiState,
+    onOpenAccessibilitySettings: () -> Unit,
+    onRefreshAccessibilityServiceStatus: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "无障碍服务",
+                style = MaterialTheme.typography.titleMedium
+            )
+            
+            Text(
+                text = "启用无障碍服务可以让应用在后台持续运行，防止被系统杀死，并支持自启动功能。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("无障碍服务状态:")
+                Text(
+                    text = if (uiState.isAccessibilityServiceEnabled) "已启用" else "未启用",
+                    color = if (uiState.isAccessibilityServiceEnabled) MaterialTheme.colorScheme.primary 
+                           else MaterialTheme.colorScheme.error
+                )
+            }
+            
+            if (!uiState.isAccessibilityServiceEnabled) {
+                Button(
+                    onClick = onOpenAccessibilitySettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("打开无障碍设置")
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onRefreshAccessibilityServiceStatus,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("刷新状态")
+                }
             }
         }
     }

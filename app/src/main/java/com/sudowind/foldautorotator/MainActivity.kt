@@ -10,7 +10,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModelProvider
 import com.sudowind.foldautorotator.data.AppPreferences
 import com.sudowind.foldautorotator.ui.MainViewModel
@@ -45,7 +44,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             Fold_auto_rotatorTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+                    val uiState by viewModel.uiState.collectAsState()
                     
                     MainScreen(
                         uiState = uiState,
@@ -53,7 +52,18 @@ class MainActivity : ComponentActivity() {
                         onToggleAutoRotation = { viewModel.toggleAutoRotation() },
                         onRequestPermission = { viewModel.requestWriteSettingsPermission(this) },
                         onRefreshPermissions = { viewModel.refreshPermissions() },
-                        onRequestBatteryOptimization = { viewModel.requestIgnoreBatteryOptimizations() }
+                        onRequestBatteryOptimization = { viewModel.requestIgnoreBatteryOptimizations() },
+                        onDebugCheck = { viewModel.runDebugCheck() },
+                        onTestSensor = { callback: (String) -> Unit -> viewModel.testSensor(callback) },
+                        onToggleDebugMode = { viewModel.toggleDebugMode() },
+                        onForceStartServices = { viewModel.forceStartServices() },
+                        onStartTestService = { viewModel.startTestService() },
+                        onDiagnoseNotifications = { viewModel.diagnoseNotifications() },
+                        onTestNotification = { viewModel.testNotification() },
+                        onStartSimpleNotificationService = { viewModel.startSimpleNotificationService() },
+                        onStartNotificationTestService = { viewModel.startNotificationTestService() },
+                        onOpenAccessibilitySettings = { viewModel.openAccessibilitySettings() },
+                        onRefreshAccessibilityServiceStatus = { viewModel.refreshAccessibilityServiceStatus() }
                     )
                 }
             }
@@ -64,6 +74,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // 当应用回到前台时刷新权限状态
         viewModel.refreshPermissions()
+        // 刷新无障碍服务状态
+        viewModel.refreshAccessibilityServiceStatus()
     }
     
     /**

@@ -17,6 +17,10 @@ class FoldableDetector(private val context: Context) {
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     
+    // 存储当前铰链角度
+    private var currentHingeAngle: Float = 180f
+    private var hingeAngleListener: SensorEventListener? = null
+    
     /**
      * 获取折叠屏状态流
      * 注意：此方法需要 UI Context（Activity、WindowContext 或 InputMethodService）
@@ -37,7 +41,14 @@ class FoldableDetector(private val context: Context) {
         return try {
             // 检查是否有铰链传感器
             val hingeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE)
-            hingeSensor != null
+            val isFoldable = hingeSensor != null
+            
+            if (isFoldable) {
+                // 如果是折叠屏设备，初始化铰链角度监听器
+                initializeHingeAngleListener()
+            }
+            
+            isFoldable
         } catch (e: Exception) {
             // 如果无法检测到铰链传感器，尝试其他方法
             checkAlternativeFoldableDetection()
@@ -51,8 +62,6 @@ class FoldableDetector(private val context: Context) {
         return try {
             // 检查屏幕尺寸和密度
             val displayMetrics = context.resources.displayMetrics
-            val screenWidth = displayMetrics.widthPixels
-            val screenHeight = displayMetrics.heightPixels
             
             // 检查是否有多个显示区域
             val windowMetrics = windowManager.currentWindowMetrics
@@ -69,45 +78,106 @@ class FoldableDetector(private val context: Context) {
     /**
      * 检测设备是否处于折叠状态
      */
-    fun isDeviceFolded(windowLayoutInfo: WindowLayoutInfo): Boolean {
+    fun isDeviceFolded(@Suppress("UNUSED_PARAMETER") windowLayoutInfo: WindowLayoutInfo? = null): Boolean {
         return try {
-            // 检查显示特性
-            val displayFeatures = windowLayoutInfo.displayFeatures
+            // 优先使用铰链角度判断
+            val hingeAngle = getCurrentHingeAngle()
             
-            // 如果有显示特性，说明设备可能处于某种特殊状态
-            if (displayFeatures.isNotEmpty()) {
-                // 检查铰链角度
-                val hingeAngle = getHingeAngle()
-                return hingeAngle < 90 // 如果铰链角度小于90度，认为是折叠状态
-            }
+            // 重新设计角度阈值：
+            // 0-45度：完全折叠（手机模式）
+            // 45-135度：半折叠状态（帐篷模式等）
+            // 135-180度：完全展开（平板模式）
+            val isFolded = hingeAngle <= 45
             
-            // 如果没有显示特性，检查屏幕尺寸
-            val windowMetrics = windowManager.currentWindowMetrics
-            val bounds = windowMetrics.bounds
+            android.util.Log.d("FoldableDetector", "铰链角度: ${hingeAngle}°, 折叠状态: $isFolded")
             
-            // 如果屏幕宽度明显小于高度，可能是折叠状态
-            val aspectRatio = bounds.width().toFloat() / bounds.height().toFloat()
-            aspectRatio < 0.8
+            isFolded
         } catch (e: Exception) {
+            android.util.Log.e("FoldableDetector", "检测折叠状态失败: ${e.message}")
             false
         }
     }
     
     /**
-     * 获取铰链角度
+     * 检测设备是否处于半折叠状态
      */
-    private fun getHingeAngle(): Float {
+    fun isDeviceHalfFolded(): Boolean {
         return try {
-            val hingeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE)
-            if (hingeSensor != null) {
-                // 这里需要实现传感器监听器来获取角度
-                // 简化实现，实际应用中需要更复杂的处理
-                180f // 默认返回180度（展开状态）
-            } else {
-                180f
-            }
+            val hingeAngle = getCurrentHingeAngle()
+            val isHalfFolded = hingeAngle > 45 && hingeAngle <= 135
+            
+            android.util.Log.d("FoldableDetector", "铰链角度: ${hingeAngle}°, 半折叠状态: $isHalfFolded")
+            
+            isHalfFolded
         } catch (e: Exception) {
-            180f
+            android.util.Log.e("FoldableDetector", "检测半折叠状态失败: ${e.message}")
+            false
+        }
+    }
+    
+    /**
+     * 检测设备是否处于完全展开状态
+     */
+    fun isDeviceFullyUnfolded(): Boolean {
+        return try {
+            val hingeAngle = getCurrentHingeAngle()
+            val isFullyUnfolded = hingeAngle > 135
+            
+            android.util.Log.d("FoldableDetector", "铰链角度: ${hingeAngle}°, 完全展开状态: $isFullyUnfolded")
+            
+            isFullyUnfolded
+        } catch (e: Exception) {
+            android.util.Log.e("FoldableDetector", "检测完全展开状态失败: ${e.message}")
+            false
+        }
+    }
+    
+    /**
+     * 获取当前铰链角度
+     */
+    fun getCurrentHingeAngle(): Float {
+        return currentHingeAngle
+    }
+    
+    /**
+     * 初始化铰链角度监听器
+     */
+    private fun initializeHingeAngleListener() {
+        val hingeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE)
+        if (hingeSensor != null && hingeAngleListener == null) {
+            hingeAngleListener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent?) {
+                    event?.let {
+                        if (it.sensor.type == Sensor.TYPE_HINGE_ANGLE) {
+                            currentHingeAngle = it.values[0]
+                            android.util.Log.d("FoldableDetector", "铰链角度更新: ${currentHingeAngle}°")
+                        }
+                    }
+                }
+                
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+                    // 不需要处理精度变化
+                }
+            }
+            
+            // 注册监听器
+            sensorManager.registerListener(
+                hingeAngleListener,
+                hingeSensor,
+                SensorManager.SENSOR_DELAY_NORMAL
+            )
+            android.util.Log.d("FoldableDetector", "铰链角度监听器已初始化")
+        }
+    }
+    
+    /**
+     * 清理铰链角度监听器
+     */
+    fun cleanupHingeAngleListener() {
+        hingeAngleListener?.let {
+            sensorManager.unregisterListener(it)
+            hingeAngleListener = null
+            android.util.Log.d("FoldableDetector", "铰链角度监听器已清理")
         }
     }
     
@@ -135,11 +205,23 @@ class FoldableDetector(private val context: Context) {
      * 注册铰链角度监听器
      */
     fun registerHingeAngleListener(listener: SensorEventListener): Boolean {
-        val hingeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE)
-        return if (hingeSensor != null) {
-            sensorManager.registerListener(listener, hingeSensor, SensorManager.SENSOR_DELAY_NORMAL)
-            true
-        } else {
+        return try {
+            val hingeSensor = sensorManager.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE)
+            if (hingeSensor != null) {
+                // 使用更快的采样率以确保在后台也能正常工作
+                val success = sensorManager.registerListener(
+                    listener, 
+                    hingeSensor, 
+                    SensorManager.SENSOR_DELAY_GAME // 使用游戏级别的延迟，更快响应
+                )
+                android.util.Log.d("FoldableDetector", "铰链传感器注册${if (success) "成功" else "失败"}")
+                success
+            } else {
+                android.util.Log.w("FoldableDetector", "未找到铰链传感器")
+                false
+            }
+        } catch (e: Exception) {
+            android.util.Log.e("FoldableDetector", "注册铰链传感器失败: ${e.message}")
             false
         }
     }
@@ -148,6 +230,11 @@ class FoldableDetector(private val context: Context) {
      * 注销铰链角度监听器
      */
     fun unregisterHingeAngleListener(listener: SensorEventListener) {
-        sensorManager.unregisterListener(listener)
+        try {
+            sensorManager.unregisterListener(listener)
+            android.util.Log.d("FoldableDetector", "铰链传感器监听器已注销")
+        } catch (e: Exception) {
+            android.util.Log.e("FoldableDetector", "注销铰链传感器监听器失败: ${e.message}")
+        }
     }
 } 

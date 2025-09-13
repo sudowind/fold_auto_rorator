@@ -39,13 +39,24 @@ class RotationUtils(private val context: Context) {
      */
     fun setAutoRotation(enabled: Boolean): Boolean {
         return try {
-            Settings.System.putInt(
+            val result = Settings.System.putInt(
                 context.contentResolver,
                 Settings.System.ACCELEROMETER_ROTATION,
                 if (enabled) 1 else 0
             )
-            true
+            
+            // 验证设置是否成功
+            val currentValue = try {
+                Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION)
+            } catch (e: Exception) {
+                -1
+            }
+            
+            val success = result && currentValue == if (enabled) 1 else 0
+            android.util.Log.d("RotationUtils", "设置自动旋转: $enabled, 结果: $success, 当前值: $currentValue")
+            success
         } catch (e: Exception) {
+            android.util.Log.e("RotationUtils", "设置自动旋转失败: ${e.message}")
             false
         }
     }
@@ -67,8 +78,36 @@ class RotationUtils(private val context: Context) {
     /**
      * 检测设备是否处于折叠状态
      */
-    fun isDeviceFolded(windowLayoutInfo: WindowLayoutInfo): Boolean {
+    fun isDeviceFolded(windowLayoutInfo: WindowLayoutInfo? = null): Boolean {
         return foldableDetector.isDeviceFolded(windowLayoutInfo)
+    }
+    
+    /**
+     * 检测设备是否处于半折叠状态
+     */
+    fun isDeviceHalfFolded(): Boolean {
+        return foldableDetector.isDeviceHalfFolded()
+    }
+    
+    /**
+     * 检测设备是否处于完全展开状态
+     */
+    fun isDeviceFullyUnfolded(): Boolean {
+        return foldableDetector.isDeviceFullyUnfolded()
+    }
+    
+    /**
+     * 获取当前铰链角度
+     */
+    fun getCurrentHingeAngle(): Float {
+        return foldableDetector.getCurrentHingeAngle()
+    }
+    
+    /**
+     * 清理铰链角度监听器
+     */
+    fun cleanupHingeAngleListener() {
+        foldableDetector.cleanupHingeAngleListener()
     }
     
     /**
